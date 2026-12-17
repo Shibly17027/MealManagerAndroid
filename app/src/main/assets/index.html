@@ -186,7 +186,7 @@ html[data-theme="dark"] .mm-dialog h3{color:#a6e1b9}html[data-theme="dark"] .mm-
 <nav id="nav"><button data-tab="home" class="active">Overview</button><button data-tab="history">History</button><button data-tab="members">Members</button><button data-tab="meals">Meals</button><button data-tab="bazar">Bazar</button><button data-tab="reports">Reports</button><button data-tab="sync">Sync</button><button data-tab="about">About</button><button data-tab="settings">Settings</button></nav>
 <main id="app"></main>
 <script>
-const APP_VERSION='2.0.7';
+const APP_VERSION='2.0.8';
 const $=s=>document.querySelector(s), money=n=>'৳ '+(Number(n)||0).toLocaleString('en-BD',{maximumFractionDigits:2}), today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}, monthNow=()=>today().slice(0,7), uid=()=>Math.random().toString(36).slice(2,10);
 let state=JSON.parse(localStorage.getItem('mealManagerData')||'null')||{members:[],months:{},settings:{endpoint:'',token:''}};let tab='home';let selectedMealMemberId=null;
 function hapticFeedback(kind='save'){try{if(window.MealBridge&&typeof MealBridge.hapticFeedback==='function'){MealBridge.hapticFeedback(kind);return}}catch(e){}try{if(navigator.vibrate){const ms=kind==='delete'?65:kind==='update'?45:kind==='add'?30:35;navigator.vibrate(ms)}}catch(e){}}
@@ -254,9 +254,9 @@ if(tab==='sync'){html=`<div class="sectionhead"><h2>Google Sheets sync</h2><span
 $('#app').innerHTML=html; 
 if(tab==='history'){renderHistoryList();$('#historySearch')?.addEventListener('input',renderHistoryList)}
 if(tab==='members')$('#memberForm')?.addEventListener('submit',e=>{e.preventDefault();let name=new FormData(e.target).get('name').trim();if(name){state.members.push({id:uid(),name});save();hapticFeedback('add');show()}});
-if(tab==='members')$('#depositForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);data().deposits.push({id:uid(),memberId:f.get('memberId'),date:f.get('date'),amount:Number(f.get('amount'))});save();hapticFeedback('save');show()});
-if(tab==='meals')$('#mealForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),d=data();let date=f.get('date'),currentMemberId=f.get('memberId');let old=d.meals.find(x=>x.memberId===currentMemberId&&x.date===date);if(old)old.count=Number(old.count)+Number(f.get('count'));else d.meals.push({id:uid(),memberId:currentMemberId,date,count:Number(f.get('count'))});let currentIndex=state.members.findIndex(m=>m.id===currentMemberId);if(state.members.length&&currentIndex>=0)selectedMealMemberId=state.members[(currentIndex+1)%state.members.length].id;save();hapticFeedback(old?'update':'save');show()});
-if(tab==='bazar')$('#bazarForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);data().bazar.push({id:uid(),date:f.get('date'),name:f.get('name'),amount:Number(f.get('amount')),note:f.get('note')});save();hapticFeedback('save');show()});
+if(tab==='members')$('#depositForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);data().deposits.push({id:uid(),memberId:f.get('memberId'),date:f.get('date'),amount:Number(f.get('amount')),createdAt:new Date().toISOString()});save();hapticFeedback('save');show()});
+if(tab==='meals')$('#mealForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target),d=data();let date=f.get('date'),currentMemberId=f.get('memberId');let old=d.meals.find(x=>x.memberId===currentMemberId&&x.date===date);if(old){old.count=Number(old.count)+Number(f.get('count'));old.createdAt=new Date().toISOString()}else d.meals.push({id:uid(),memberId:currentMemberId,date,count:Number(f.get('count')),createdAt:new Date().toISOString()});let currentIndex=state.members.findIndex(m=>m.id===currentMemberId);if(state.members.length&&currentIndex>=0)selectedMealMemberId=state.members[(currentIndex+1)%state.members.length].id;save();hapticFeedback(old?'update':'save');show()});
+if(tab==='bazar')$('#bazarForm')?.addEventListener('submit',e=>{e.preventDefault();let f=new FormData(e.target);data().bazar.push({id:uid(),date:f.get('date'),name:f.get('name'),amount:Number(f.get('amount')),note:f.get('note'),createdAt:new Date().toISOString()});save();hapticFeedback('save');show()});
 }
 function openTransactionTypePicker(){
  const input=document.getElementById('historyType'),trigger=document.getElementById('historyTypeButton');if(!input||!trigger)return;
@@ -265,18 +265,19 @@ function openTransactionTypePicker(){
  document.body.appendChild(overlay);const close=()=>overlay.remove();overlay.querySelector('.mm-cancel').onclick=close;overlay.addEventListener('click',e=>{if(e.target===overlay)close()});overlay.addEventListener('keydown',e=>{if(e.key==='Escape')close()});overlay.querySelectorAll('[data-type-value]').forEach(btn=>btn.onclick=()=>{const option=options.find(o=>o.value===btn.dataset.typeValue);if(!option)return;input.value=option.value;trigger.innerHTML=`${option.label}<span aria-hidden="true">⌄</span>`;close();renderHistoryList()});const selected=overlay.querySelector('.selected');if(selected)selected.focus();
 }
 
+function historyTime(value){if(!value)return 'Time not recorded';const d=new Date(value);if(Number.isNaN(d.getTime()))return 'Time not recorded';return d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});}
 function renderHistoryList(){
  const host=$('#historyResults');if(!host)return;
  const d=data(),q=($('#historySearch')?.value||'').trim().toLowerCase(),type=$('#historyType')?.value||'all';
  const names=new Map(state.members.map(m=>[m.id,m.name]));
  let items=[];
- d.deposits.forEach(x=>items.push({type:'deposits',id:x.id,date:x.date,title:names.get(x.memberId)||'Removed member',detail:'Deposit',amount:Number(x.amount||0),search:`${names.get(x.memberId)||'Removed member'} deposit ${x.date} ${x.amount}`}));
- d.bazar.forEach(x=>items.push({type:'bazar',id:x.id,date:x.date,title:x.name||'Bazar expense',detail:x.note||'Bazar expense',amount:Number(x.amount||0),search:`${x.name||''} ${x.note||''} bazar ${x.date} ${x.amount}`}));
- d.meals.forEach(x=>items.push({type:'meals',id:x.id,date:x.date,title:names.get(x.memberId)||'Removed member',detail:'Meal entry',amount:Number(x.count||0),search:`${names.get(x.memberId)||'Removed member'} meals ${x.date} ${x.count}`}));
- items=items.filter(x=>(type==='all'||x.type===type)&&(!q||x.search.toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||a.type.localeCompare(b.type));
+ d.deposits.forEach(x=>{const title=names.get(x.memberId)||'Removed member';items.push({type:'deposits',id:x.id,date:x.date,createdAt:x.createdAt,title,detail:'Deposit',amount:Number(x.amount||0),search:`${title} deposit ${x.date} ${x.amount} ${historyTime(x.createdAt)}`})});
+ d.bazar.forEach(x=>items.push({type:'bazar',id:x.id,date:x.date,createdAt:x.createdAt,title:x.name||'Bazar expense',detail:x.note||'Bazar expense',amount:Number(x.amount||0),search:`${x.name||''} ${x.note||''} bazar ${x.date} ${x.amount} ${historyTime(x.createdAt)}`}));
+ d.meals.forEach(x=>{const title=names.get(x.memberId)||'Removed member';items.push({type:'meals',id:x.id,date:x.date,createdAt:x.createdAt,title,detail:'Meal entry',amount:Number(x.count||0),search:`${title} meals ${x.date} ${x.count} ${historyTime(x.createdAt)}`})});
+ items=items.filter(x=>(type==='all'||x.type===type)&&(!q||x.search.toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||(Date.parse(b.createdAt||0)||0)-(Date.parse(a.createdAt||0)||0));
  if(!items.length){host.innerHTML='<div class="card empty">No matching transactions found for this month.</div>';return;}
  const groups=new Map();items.forEach(x=>{if(!groups.has(x.date))groups.set(x.date,[]);groups.get(x.date).push(x)});
- host.innerHTML=[...groups.entries()].map(([date,rows])=>`<div class="sectionhead"><h2>${date}</h2><span class="pill">${rows.length} record${rows.length===1?'':'s'}</span></div><div class="card">${rows.map(x=>{let label=x.type==='deposits'?'Deposit':x.type==='bazar'?'Bazar':'Meals',value=x.type==='meals'?`${x.amount} units`:money(x.amount),color=x.type==='deposits'?'#27896f':x.type==='bazar'?'#cf527f':'#3979bd';return `<div class="history-item"><div class="history-item-main"><b>${esc(x.title)}</b><div class="sub">${label} · ${esc(x.detail)}</div></div><div class="history-item-value" style="color:${color}">${value}</div></div>`}).join('')}</div>`).join('');
+ host.innerHTML=[...groups.entries()].map(([date,rows])=>`<div class="sectionhead"><h2>${date}</h2><span class="pill">${rows.length} record${rows.length===1?'':'s'}</span></div><div class="card">${rows.map(x=>{let label=x.type==='deposits'?'Deposit':x.type==='bazar'?'Bazar':'Meals',value=x.type==='meals'?`${x.amount} units`:money(x.amount),color=x.type==='deposits'?'#27896f':x.type==='bazar'?'#cf527f':'#3979bd';return `<div class="history-item"><div class="history-item-main"><b>${esc(x.title)}</b><div class="sub">${esc(historyTime(x.createdAt))} · ${label} · ${esc(x.detail)}</div></div><div class="history-item-value" style="color:${color}">${value}</div></div>`}).join('')}</div>`).join('');
 }
 async function editEntry(type,id){
  const d=data(),entry=d[type]?.find(x=>x.id===id);if(!entry)return;
