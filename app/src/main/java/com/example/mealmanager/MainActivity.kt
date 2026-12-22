@@ -11,6 +11,11 @@ import android.content.Intent
 import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
+import android.provider.MediaStore
+import java.io.File
+import androidx.core.content.FileProvider
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -33,6 +38,9 @@ class MainActivity : Activity() {
     private val CREATE_BACKUP = 101
     private val OPEN_BACKUP = 102
     private val CREATE_CSV = 103
+    private val PICK_CASH_MEMO = 104
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraUri: Uri? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         web = WebView(this)
@@ -48,7 +56,43 @@ class MainActivity : Activity() {
                 return false
             }
         }
-        web.webChromeClient = WebChromeClient()
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                this@MainActivity.filePathCallback?.onReceiveValue(null)
+                this@MainActivity.filePathCallback = filePathCallback
+                try {
+                    val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                    }
+                    val cameraIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+                    val photoFile = File.createTempFile("cash_memo_", ".jpg", cacheDir)
+                    pendingCameraUri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "$packageName.fileprovider",
+                        photoFile
+                    )
+                    cameraIntent.putExtra(MediaStore.EXTRA_OUTPUT, pendingCameraUri)
+                    cameraIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    val chooser = Intent(Intent.ACTION_CHOOSER).apply {
+                        putExtra(Intent.EXTRA_INTENT, galleryIntent)
+                        putExtra(Intent.EXTRA_TITLE, "Take a cash memo photo or choose from gallery")
+                        putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+                    }
+                    startActivityForResult(chooser, PICK_CASH_MEMO)
+                    return true
+                } catch (_: Exception) {
+                    this@MainActivity.filePathCallback?.onReceiveValue(null)
+                    this@MainActivity.filePathCallback = null
+                    pendingCameraUri = null
+                    return false
+                }
+            }
+        }
         web.addJavascriptInterface(SheetsBridge(), "MealBridge")
         root = FrameLayout(this)
         root.addView(web, FrameLayout.LayoutParams(
@@ -60,6 +104,13 @@ class MainActivity : Activity() {
     }
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_CASH_MEMO) {
+            val resultUri = if (resultCode == RESULT_OK) data?.data ?: pendingCameraUri else null
+            filePathCallback?.onReceiveValue(resultUri?.let { arrayOf(it) })
+            filePathCallback = null
+            if (resultUri == null) pendingCameraUri = null
+            return
+        }
         if (resultCode != RESULT_OK || data?.data == null) return
         val uri = data.data!!
         try {
