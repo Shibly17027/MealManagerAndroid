@@ -111,13 +111,13 @@ class MainActivity : Activity() {
                     val vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
                     if (!vibrator.hasVibrator()) return@runOnUiThread
                     val duration = when (kind) {
-                        "add" -> 30L
-                        "update" -> 45L
-                        "delete" -> 70L
-                        else -> 35L
+                        "add" -> 60L
+                        "update" -> 85L
+                        "delete" -> 120L
+                        else -> 65L
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vibrator.vibrate(VibrationEffect.createOneShot(duration, VibrationEffect.DEFAULT_AMPLITUDE))
+                        vibrator.vibrate(VibrationEffect.createOneShot(duration, 220))
                     } else {
                         @Suppress("DEPRECATION")
                         vibrator.vibrate(duration)
